@@ -4,7 +4,7 @@
   var R = window.KB_ROOT || "../";
   var idx = window.KBIDX = window.KBIDX || {};
   var loading = {}, queue = [];
-  var panel, input, sel = 0, items = [];
+  var panel, input, sel = 0, items = [], heroMode = false;
 
   function load(tag, cb) {
     if (idx[tag]) { if (cb) cb(); return; }
@@ -58,17 +58,27 @@
     return out.slice(0, 30);
   }
 
+  function place() {
+    if (!heroMode) return;
+    var r = input.getBoundingClientRect();
+    panel.style.left = r.left + "px";
+    panel.style.top = (r.bottom + 8) + "px";
+    panel.style.width = r.width + "px";
+    panel.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 24) + "px";
+  }
+
   function render(q) {
-    if (!q) { panel.className = "panel"; return; }
+    if (!q) { panel.className = "panel" + (heroMode ? " hero" : ""); return; }
+    place();
     items = search(q); sel = 0;
-    if (!items.length) { panel.innerHTML = '<div class="none">没有命中</div>'; panel.className = "panel on"; return; }
+    if (!items.length) { panel.innerHTML = '<div class="none">没有命中</div>'; panel.className = "panel" + (heroMode ? " hero" : "") + " on"; return; }
     panel.innerHTML = items.map(function (r, i) {
       var name = r.n ? mark(r.n, q) : mark(r.t, q);
       var sub = r.n ? esc(r.sub) + " · " + mark(r.t, q) : mark(r.t, q);
       return '<div class="r' + (i === 0 ? " sel" : "") + '" data-i="' + i + '">' +
              '<span class="pg">' + esc(r.p) + '</span><b>' + name + '</b><div class="sub">' + sub + '</div></div>';
     }).join("");
-    panel.className = "panel on";
+    panel.className = "panel" + (heroMode ? " hero" : "") + " on";
   }
 
   function go(i) {
@@ -78,19 +88,28 @@
 
   function boot() {
     var side = document.querySelector(".side");
-    if (!side) return;
-    var box = document.createElement("div");
-    box.className = "sbox";
-    box.innerHTML = '<input id="kbq" type="search" placeholder="搜索：词条 / 原文  ⌘K" autocomplete="off">' +
-      '<button class="sideclose" type="button" aria-label="收起目录">&#10005;</button>';
-    side.insertBefore(box, side.firstChild);
+    var hero = document.querySelector("#kbq-hero");
+    if (!side && !hero) return;
     panel = document.createElement("div"); panel.className = "panel";
     document.body.appendChild(panel);
-    input = box.querySelector("input");
+    var box = null;
+    if (hero) {
+      heroMode = true;
+      input = hero;
+      window.addEventListener("resize", place);
+    } else {
+      if (!side) return;
+      box = document.createElement("div");
+      box.className = "sbox";
+      box.innerHTML = '<input id="kbq" type="search" placeholder="搜索：词条 / 原文  ⌘K" autocomplete="off">' +
+        '<button class="sideclose" type="button" aria-label="收起目录">&#10005;</button>';
+      side.insertBefore(box, side.firstChild);
+      input = box.querySelector("input");
+    }
     var composing = false;
     input.addEventListener("compositionstart", function () { composing = true; });
     input.addEventListener("compositionend", function () { composing = false; });
-    var closeBtn = box.querySelector(".sideclose");
+    var closeBtn = box ? box.querySelector(".sideclose") : null;
     if (closeBtn) closeBtn.addEventListener("click", function () {
       document.body.classList.remove("navopen");
     });
@@ -113,14 +132,14 @@
         var el = panel.querySelectorAll(".r")[sel];
         if (el) el.scrollIntoView({ block: "nearest" });
       } else if (ev.key === "Enter") { ev.preventDefault(); go(sel); }
-      else if (ev.key === "Escape") { input.value = ""; panel.className = "panel"; items = []; input.blur(); }
+      else if (ev.key === "Escape") { input.value = ""; panel.className = "panel" + (heroMode ? " hero" : ""); items = []; input.blur(); }
     });
     panel.addEventListener("click", function (ev) {
       var r = ev.target.closest(".r"); if (r) go(+r.getAttribute("data-i"));
     });
     document.addEventListener("keydown", function (ev) {
       if ((ev.metaKey || ev.ctrlKey) && (ev.key === "k" || ev.key === "K")) { ev.preventDefault(); input.focus(); input.select(); }
-      if (ev.key === "Escape") { panel.className = "panel"; }
+      if (ev.key === "Escape") { panel.className = "panel" + (heroMode ? " hero" : ""); }
     });
     /* 深链接：#p85 / #r123 */
     var h = location.hash.slice(1);
