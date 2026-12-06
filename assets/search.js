@@ -7,11 +7,17 @@
   var panel, input, sel = 0, items = [];
 
   function load(tag, cb) {
-    if (idx[tag] || loading[tag]) { if (cb) queue.push(cb); return; }
+    if (idx[tag]) { if (cb) cb(); return; }
+    if (loading[tag]) { if (cb) queue.push(cb); return; }
     loading[tag] = 1;
     var sc = document.createElement("script");
     sc.src = R + "assets/s-" + tag + ".js";
-    sc.onload = sc.onerror = function () { if (cb) cb(); flush(); };
+    sc.onload = sc.onerror = function () {
+      loading[tag] = 0;
+      if (!idx[tag]) idx[tag] = [];   /* 加载失败也标记为空表，避免每次搜索都卡在队列里 */
+      if (cb) cb();
+      flush();
+    };
     document.head.appendChild(sc);
   }
   function flush() { var q = queue; queue = []; q.forEach(function (f) { try { f(); } catch (e) {} }); }
@@ -81,12 +87,16 @@
     panel = document.createElement("div"); panel.className = "panel";
     document.body.appendChild(panel);
     input = box.querySelector("input");
+    var composing = false;
+    input.addEventListener("compositionstart", function () { composing = true; });
+    input.addEventListener("compositionend", function () { composing = false; });
     var closeBtn = box.querySelector(".sideclose");
     if (closeBtn) closeBtn.addEventListener("click", function () {
       document.body.classList.remove("navopen");
     });
     var timer = null;
     input.addEventListener("input", function () {
+      if (composing) return;   /* 拼音还在拼写时先别拿字母去搜 */
       clearTimeout(timer);
       var q = input.value.trim();
       timer = setTimeout(function () { all(function () { render(q); }); }, 150);
