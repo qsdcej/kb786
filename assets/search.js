@@ -75,11 +75,16 @@
     if (!side) return;
     var box = document.createElement("div");
     box.className = "sbox";
-    box.innerHTML = '<input id="kbq" type="search" placeholder="搜索：词条 / 原文  ⌘K" autocomplete="off">';
+    box.innerHTML = '<input id="kbq" type="search" placeholder="搜索：词条 / 原文  ⌘K" autocomplete="off">' +
+      '<button class="sideclose" type="button" aria-label="收起目录">&#10005;</button>';
     side.insertBefore(box, side.firstChild);
     panel = document.createElement("div"); panel.className = "panel";
     document.body.appendChild(panel);
     input = box.querySelector("input");
+    var closeBtn = box.querySelector(".sideclose");
+    if (closeBtn) closeBtn.addEventListener("click", function () {
+      document.body.classList.remove("navopen");
+    });
     var timer = null;
     input.addEventListener("input", function () {
       clearTimeout(timer);
