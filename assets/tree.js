@@ -4,12 +4,13 @@ window.KBTREE=[["bk:art","艺术概论","",""],["bk:lit","中国文学史","",""
 var D=window.KBTREE||[], el=document.getElementById('tree');
 if(!el||!D.length) return;
 var root=el.getAttribute('data-root')||'../', cur=el.getAttribute('data-cur')||'';
+var _base=(function(){var h=location.href;if(!/\/$/.test(h)&&!/\.html?($|[?#])/.test(h))h+='/';try{return new URL(root,h).href}catch(e){return root}})();
 function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 var by={}, kids={};
 D.forEach(function(n){by[n[0]]=n;(kids[n[3]||'']=kids[n[3]||'']||[]).push(n);});
 var path={}, p=cur; while(p&&by[p]){path[p]=1;p=by[p][3];}
 function li(n){
-  var c=kids[n[0]], a = n[2] ? '<a href="'+root+n[2]+'">'+esc(n[1])+'</a>' : '<span class="bk">'+esc(n[1])+'</span>';
+  var c=kids[n[0]], a = n[2] ? '<a href="'+_base+n[2]+'">'+esc(n[1])+'</a>' : '<span class="bk">'+esc(n[1])+'</span>';
   if(!c||!c.length) return '<li class="lf'+(n[0]===cur?' cur':'')+'">'+a+'</li>';
   return '<li class="'+(n[0]===cur?'cur':'')+(path[n[0]]?' on':'')+'"><details'+(path[n[0]]?' open':'')+'><summary>'+a+'</summary><ul>'+c.map(li).join('')+'</ul></details></li>';
 }
