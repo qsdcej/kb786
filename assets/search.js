@@ -1,7 +1,7 @@
 
 (function () {
   var BOOKS = [["art","艺术概论"],["lit","中国文学史"],["civ","世界文明史"],["media","媒介与社会"]];
-  var R = window.KB_ROOT || "../";
+  var R = (window.KB_ROOT === undefined || window.KB_ROOT === null) ? "../" : window.KB_ROOT;
   var idx = window.KBIDX = window.KBIDX || {};
   var loading = {}, queue = [];
   var panel, input, sel = 0, items = [], heroMode = false;
