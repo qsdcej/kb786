@@ -23,4 +23,162 @@ function li(n){
 el.innerHTML='<ul class="troot">'+(kids['']||[]).map(li).join('')+'</ul>';
 var c=el.querySelector('li.cur'), sc=el.closest('.side')||el;
 if(c) sc.scrollTop=Math.max(0,c.offsetTop-sc.clientHeight/2);
+
+/* 侧栏「目录 / 时间轴」切换 */
+var side=el.closest('.side');
+if(!side) return;
+var tabs=document.createElement('div');
+tabs.className='stabs';
+tabs.innerHTML='<button type="button" data-tab="tree" class="on">目录</button><button type="button" data-tab="tl">时间轴</button>';
+var pane=document.createElement('div');
+pane.className='tlpane';
+pane.id='tlpane';
+side.insertBefore(tabs, el);
+side.insertBefore(pane, el.nextSibling);
+
+var curRel=(cur && by[cur] && by[cur][2]) ? by[cur][2] : (function(){
+  try{
+    var u=location.href.split('#')[0].split('?')[0];
+    return u.indexOf(_base)===0 ? decodeURIComponent(u.slice(_base.length)) : '';
+  }catch(e){ return ''; }
+})();
+
+var tlBook='', tlKind='all', tlQuery='', tlAllOpen=false, tlLoading=false;
+try{ tlBook=localStorage.getItem('kb_tl_book')||''; }catch(e){}
+if(!tlBook && curRel){
+  if(/^sec\/art/.test(curRel)) tlBook='art';
+  else if(/^sec\/civ/.test(curRel)) tlBook='civ';
+  else if(/^sec\/media/.test(curRel)) tlBook='media';
+  else if(/^sec\/mod/.test(curRel)) tlBook='mod';
+  else if(/^sec\/lit/.test(curRel)) tlBook='lit';
+}
+if(!tlBook) tlBook='lit';
+
+var KINDS=[['all','全部'],['e','事件·时代'],['c','概念'],['p','人物'],['w','作品'],['s','要点']];
+
+function loadTL(cb){
+  if(window.KBTL){ cb(); return; }
+  if(tlLoading) return;
+  tlLoading=true;
+  pane.innerHTML='<div class="tl-empty">正在载入时间轴…</div>';
+  var s=document.createElement('script');
+  s.src=_base+'assets/timeline.js?v=1';
+  s.onload=function(){ tlLoading=false; cb(); };
+  s.onerror=function(){ tlLoading=false; pane.innerHTML='<div class="tl-empty">时间轴载入失败，请刷新重试</div>'; };
+  document.head.appendChild(s);
+}
+
+function renderTL(){
+  var data=window.KBTL||[];
+  if(!data.length) return;
+  var bk=data[0];
+  for(var i=0;i<data.length;i++){ if(data[i].id===tlBook){ bk=data[i]; break; } }
+  var q=tlQuery.trim().toLowerCase();
+
+  var h='<div class="tl-books">';
+  data.forEach(function(b){
+    h+='<button type="button" data-bk="'+b.id+'"'+(b.id===bk.id?' class="on"':'')+'>'+esc(b.short)+'</button>';
+  });
+  h+='</div>';
+  h+='<div class="tl-bar"><span class="tl-bname">'+esc(bk.name)+' · '+bk.eras.length+' 阶段</span>' +
+     '<button type="button" class="tl-allbtn" data-all="1">'+(tlAllOpen?'全部收起':'全部展开')+'</button></div>';
+  h+='<input class="tl-filter" type="search" placeholder="筛选本册关键词…" value="'+esc(tlQuery)+'" autocomplete="off">';
+  h+='<div class="tl-kinds">';
+  KINDS.forEach(function(k){
+    h+='<button type="button" data-k="'+k[0]+'"'+(tlKind===k[0]?' class="on"':'')+'>'+k[1]+'</button>';
+  });
+  h+='</div>';
+
+  var listHtml='', matchedEras=0;
+  bk.eras.forEach(function(era, idx){
+    var etitle=era[0], eperiod=era[1], eurl=era[2], items=era[3]||[];
+    var filtered=[];
+    var hasCur=(eurl===curRel);
+    for(var j=0;j<items.length;j++){
+      var it=items[j];
+      if(it[1]===curRel) hasCur=true;
+      if(tlKind!=='all' && it[2]!==tlKind) continue;
+      if(q && it[0].toLowerCase().indexOf(q)<0 && etitle.toLowerCase().indexOf(q)<0 && eperiod.toLowerCase().indexOf(q)<0) continue;
+      filtered.push(it);
+    }
+    if(q && !filtered.length && etitle.toLowerCase().indexOf(q)<0 && eperiod.toLowerCase().indexOf(q)<0) return;
+    if(tlKind!=='all' && !filtered.length) return;
+    matchedEras++;
+    var openAttr=(tlAllOpen || !!q || hasCur || (tlKind!=='all') || idx<2) ? ' open' : '';
+    listHtml+='<details class="tl-era'+(hasCur?' has-cur':'')+'"'+openAttr+'>';
+    listHtml+='<summary>';
+    if(eperiod) listHtml+='<div class="tl-period">'+esc(eperiod)+'</div>';
+    listHtml+='<div class="tl-ehdr"><span class="tl-etitle"><a href="'+_base+eurl+'">'+esc(etitle)+'</a></span>' +
+              '<span class="tl-cnt">'+filtered.length+' 词</span></div>';
+    listHtml+='</summary>';
+    if(filtered.length){
+      listHtml+='<div class="tl-chips">';
+      filtered.forEach(function(it){
+        var isCur=(it[1]===curRel);
+        listHtml+='<a class="tl-chip k-'+it[2]+(isCur?' cur':'')+'" href="'+_base+it[1]+'" title="'+esc(it[0])+'">'+esc(it[0])+'</a>';
+      });
+      listHtml+='</div>';
+    }
+    listHtml+='</details>';
+  });
+
+  if(!matchedEras) listHtml='<div class="tl-empty">当前筛选下没有匹配词条</div>';
+  else listHtml='<div class="tl-list">'+listHtml+'</div>';
+
+  var prevFocus=document.activeElement && document.activeElement.classList.contains('tl-filter');
+  var selStart=prevFocus ? document.activeElement.selectionStart : 0;
+  pane.innerHTML=h+listHtml;
+
+  var finp=pane.querySelector('.tl-filter');
+  if(finp){
+    finp.addEventListener('input', function(){ tlQuery=finp.value; renderTL(); });
+    if(prevFocus){ finp.focus(); try{ finp.setSelectionRange(selStart, selStart); }catch(e){} }
+  }
+  var curChip=pane.querySelector('.tl-chip.cur');
+  if(curChip && !prevFocus){
+    try{ curChip.scrollIntoView({block:'center'}); }catch(e){}
+  }
+}
+
+pane.addEventListener('click', function(ev){
+  var bBtn=ev.target.closest('[data-bk]');
+  if(bBtn){
+    tlBook=bBtn.getAttribute('data-bk');
+    tlQuery=''; tlAllOpen=false;
+    try{ localStorage.setItem('kb_tl_book', tlBook); }catch(e){}
+    renderTL();
+    return;
+  }
+  var kBtn=ev.target.closest('[data-k]');
+  if(kBtn){
+    tlKind=kBtn.getAttribute('data-k');
+    renderTL();
+    return;
+  }
+  var aBtn=ev.target.closest('[data-all]');
+  if(aBtn){
+    tlAllOpen=!tlAllOpen;
+    renderTL();
+    return;
+  }
+});
+
+function setTab(t){
+  var isTL=(t==='tl');
+  el.style.display=isTL?'none':'';
+  pane.classList.toggle('on', isTL);
+  var btns=tabs.querySelectorAll('button');
+  for(var i=0;i<btns.length;i++) btns[i].classList.toggle('on', btns[i].getAttribute('data-tab')===t);
+  try{ localStorage.setItem('kb_side_tab', t); }catch(e){}
+  if(isTL) loadTL(renderTL);
+}
+
+tabs.addEventListener('click', function(ev){
+  var btn=ev.target.closest('[data-tab]');
+  if(btn) setTab(btn.getAttribute('data-tab'));
+});
+
+var savedTab='';
+try{ savedTab=localStorage.getItem('kb_side_tab')||''; }catch(e){}
+if(savedTab==='tl') setTab('tl');
 })();

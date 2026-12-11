@@ -195,4 +195,61 @@ kbd{font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var
   .navbtn{background:rgba(28,32,40,.9)}
   .panel{background:var(--bg)}
   body.navopen .side{box-shadow:8px 0 32px rgba(0,0,0,.5)}
+  .tl-chip.k-e{background:#332815;border-color:#57411c;color:#f3c877}
+  .tl-chip.k-p{background:#192638;border-color:#2c4361;color:#93c0f5}
+  .tl-chip.k-w{background:#291e36;border-color:#443159;color:#cca7f7}
+}
+
+/* 侧栏目录/时间轴切换 */
+.stabs{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line2);background:var(--bg);position:sticky;top:56px;z-index:4}
+.sbox.hero-sideclose + .stabs{top:52px}
+.stabs button{flex:1;font:inherit;font-size:13px;font-weight:600;padding:6px 8px;border:1px solid var(--line);
+  border-radius:8px;background:var(--bg2);color:var(--ink2);cursor:pointer;transition:all .15s ease}
+.stabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.stabs button:hover:not(.on){border-color:var(--acc);color:var(--acc)}
+.tlpane{display:none;padding:10px 10px 44px;font-size:13px}
+.tlpane.on{display:block}
+.tl-books{display:flex;gap:4px;margin:0 0 8px}
+.tl-books button{flex:1;font:inherit;font-size:12px;font-weight:600;padding:5px 2px;border:1px solid var(--line);
+  border-radius:7px;background:var(--bg2);color:var(--ink2);cursor:pointer;white-space:nowrap}
+.tl-books button.on{background:var(--acc-soft);border-color:var(--acc);color:var(--acc)}
+.tl-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 8px}
+.tl-bname{font-size:12.5px;font-weight:700;color:var(--acc)}
+.tl-allbtn{font:inherit;font-size:11.5px;padding:2px 7px;border:1px solid var(--line);border-radius:6px;
+  background:var(--bg2);color:var(--dim);cursor:pointer}
+.tl-allbtn:hover{border-color:var(--acc);color:var(--acc)}
+.tl-filter{width:100%;font:inherit;font-size:12.5px;padding:6px 10px;border:1px solid var(--line);
+  border-radius:8px;background:var(--bg2);color:var(--ink);margin:0 0 8px}
+.tl-filter:focus{outline:none;border-color:var(--acc);background:var(--card)}
+.tl-kinds{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+.tl-kinds button{font:inherit;font-size:11px;padding:2px 7px;border:1px solid var(--line);
+  border-radius:999px;background:var(--bg2);color:var(--dim);cursor:pointer}
+.tl-kinds button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tl-list{position:relative;margin:4px 0 0;padding-left:14px;border-left:2px solid var(--acc-soft)}
+.tl-era{position:relative;margin:0 0 10px}
+.tl-era:before{content:"";position:absolute;left:-20px;top:7px;width:10px;height:10px;border-radius:50%;
+  background:var(--bg);border:2px solid var(--acc);box-sizing:border-box}
+.tl-era.has-cur:before{background:var(--acc)}
+.tl-era summary{list-style:none;cursor:pointer;padding:2px 0 4px}
+.tl-era summary::-webkit-details-marker{display:none}
+.tl-period{display:inline-block;font-size:11px;color:var(--acc);background:var(--acc-soft);
+  border-radius:999px;padding:1px 7px;font-weight:600;margin-bottom:3px}
+.tl-ehdr{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.tl-etitle{font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.4}
+.tl-etitle a{color:inherit}
+.tl-etitle a:hover{color:var(--acc)}
+.tl-cnt{font-size:11px;color:var(--dim);flex:0 0 auto}
+.tl-chips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 0 4px}
+.tl-chip{display:inline-block;font-size:12px;line-height:1.35;padding:3px 8px;border-radius:7px;
+  border:1px solid var(--line);background:var(--bg2);color:var(--ink2);max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-chip:hover{text-decoration:none;border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
+.tl-chip.k-e{background:#fff8eb;border-color:#f0d8a8;color:#8a5a00}
+.tl-chip.k-c{background:var(--acc-soft);border-color:#c9dfd6;color:var(--acc)}
+.tl-chip.k-p{background:#f0f6ff;border-color:#cfe0f7;color:#275896}
+.tl-chip.k-w{background:#f7f2ff;border-color:#dfd0f5;color:#623996}
+.tl-chip.cur{background:var(--acc)!important;border-color:var(--acc)!important;color:#fff!important;font-weight:600}
+.tl-empty{color:var(--dim);font-size:12.5px;padding:16px 4px;text-align:center}
+@media (min-width:900px){
+  .sbox.hero-sideclose + .stabs{top:0}
 }
