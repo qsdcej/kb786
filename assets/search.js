@@ -4,14 +4,14 @@
   var idx = window.KBIDX = window.KBIDX || {};
   var loading = {}, queue = [];
   var panel, input, sel = 0, items = [], nav = [], heroMode = false;
-  var qCur = "", foldOpen = false, seq = 0, nText = 0, pending = 0, hintOn = false;
+  var qCur = "", foldOpen = false, seq = 0, nText = 0, nTerm = 0, pending = 0, hintOn = false;
 
   function load(tag, cb) {
     if (idx[tag]) { if (cb) cb(); return; }
     if (loading[tag]) { if (cb) queue.push(cb); return; }
     loading[tag] = 1;
     var sc = document.createElement("script");
-    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=2" : "");
+    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=3" : "");
     sc.onload = sc.onerror = function () {
       loading[tag] = 0;
       if (!idx[tag]) idx[tag] = [];   /* 加载失败也标记为空表，避免每次搜索都卡在队列里 */
@@ -30,14 +30,20 @@
     return esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + q.length)) + "</mark>" + esc(t.slice(i + q.length));
   }
 
-  /* 第一段：只查词条索引（s-names，24KB），一到就能画、能跳 */
+  /* 书名带《》的按裸名比，用户输入「儒林外史」也能算完全匹配 */
+  function bare(t) {
+    return (t.charAt(0) === "《" && t.charAt(t.length - 1) === "》") ? t.slice(1, -1) : t;
+  }
+
+  /* 第一段：只查词条索引（s-names），一到就能画、能跳 */
   function termsFor(q) {
     var out = [], ql = q.toLowerCase();
     (idx.names || []).forEach(function (e) {
-      var nm = e[1], al = e[2] || "", l = nm.toLowerCase(), la = al.toLowerCase();
-      if (l === ql) out.push({ s: 0, n: nm, u: e[0], sub: "完全匹配 · " + e[3], p: "", t: nm });
-      else if (l.indexOf(ql) === 0) out.push({ s: 1, n: nm, u: e[0], sub: "前缀匹配 · " + e[3], p: "", t: nm });
-      else if (l.indexOf(ql) > 0) out.push({ s: 2, n: nm, u: e[0], sub: "名字包含 · " + e[3], p: "", t: nm });
+      var nm = e[1], al = e[2] || "", l = nm.toLowerCase(), bn = bare(nm).toLowerCase(), la = al.toLowerCase();
+      var k = bn.indexOf(ql);
+      if (bn === ql || l === ql) out.push({ s: 0, n: nm, u: e[0], sub: "完全匹配 · " + e[3], p: "", t: nm });
+      else if (k === 0) out.push({ s: 1, n: nm, u: e[0], sub: "前缀匹配 · " + e[3], p: "", t: nm });
+      else if (k > 0) out.push({ s: 2, n: nm, u: e[0], sub: "名字包含 · " + e[3], p: "", t: nm });
       else if (la.indexOf(ql) >= 0) out.push({ s: 2, n: nm, u: e[0], sub: "别名命中 · " + e[3], p: "", t: al });
     });
     return out;
@@ -114,7 +120,7 @@
     items.forEach(function (r) { (r.s < 3 ? terms : texts).push(r); });
     var html = "";
     if (terms.length) {
-      html += hdr("词条 · " + terms.length);
+      html += hdr("词条 · " + (nTerm > terms.length ? nTerm + "（前 " + terms.length + "）" : terms.length));
       terms.forEach(function (r) { html += rowHTML(r, items.indexOf(r), q); });
       /* 原文那一段：载入中就把 N 标成已知条数，不挡住上面的词条 */
       html += '<div class="fold" id="kbq-fold" style="' + FOLD + '">' +
@@ -125,7 +131,8 @@
       if (foldOpen) {
         html += '<div id="kbq-th">' + hdr("原文") +
                 (texts.length ? texts.map(function (r) { return rowHTML(r, items.indexOf(r), q); }).join("")
-                              : '<div class="none">原文还在载入…</div>') + "</div>";
+                              : (pending ? '<div class="none">原文还在载入…</div>'
+                                         : '<div class="none">词条已占满 30 条，原文从略；输入更具体的关键词再看原文</div>')) + "</div>";
       }
     } else if (texts.length) {
       html += hdr("原文 · 共 " + nText + " 处");
@@ -144,7 +151,7 @@
   function fillTexts(my, q, keep) {
     if (my !== seq) return;
     var terms = termsFor(q), t = textsFor(q);
-    nText = t.total;
+    nText = t.total; nTerm = terms.length;
     pending = missing();
     items = terms.concat(t.rows).slice(0, 30);
     build();
@@ -165,9 +172,10 @@
       return;
     }
 
-    var terms = termsFor(q);
-    /* 唯一完全匹配：不等正文索引，立刻跳 */
-    if (terms.length === 1 && terms[0].s === 0) { location.href = R + terms[0].u; return; }
+    var terms = termsFor(q), exact = [];
+    terms.forEach(function (r) { if (r.s === 0) exact.push(r); });
+    /* 只有一条「完全匹配」就立刻跳（其余只是前缀/包含的命中不影响）；有两条以上同名的不跳，列出来让用户挑 */
+    if (exact.length === 1) { location.href = R + exact[0].u; return; }
     items = terms.slice(0, 30);
     fillTexts(my, q, false);
     if (pending) {
