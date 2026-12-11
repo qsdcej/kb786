@@ -3,7 +3,8 @@
   var R = (window.KB_ROOT === undefined || window.KB_ROOT === null) ? "../" : window.KB_ROOT;
   var idx = window.KBIDX = window.KBIDX || {};
   var loading = {}, queue = [];
-  var panel, input, sel = 0, items = [], nav = [], heroMode = false, nText = 0;
+  var panel, input, sel = 0, items = [], nav = [], heroMode = false;
+  var qCur = "", foldOpen = false, seq = 0, nText = 0, pending = 0;
 
   function load(tag, cb) {
     if (idx[tag]) { if (cb) cb(); return; }
@@ -20,10 +21,6 @@
     document.head.appendChild(sc);
   }
   function flush() { var q = queue; queue = []; q.forEach(function (f) { try { f(); } catch (e) {} }); }
-  function all(cb) {
-    var list = ["names"].concat(BOOKS.map(function (b) { return b[0]; }));
-    var n = 0; list.forEach(function (t) { load(t, function () { if (++n >= list.length) cb(); }); });
-  }
 
   function esc(t) { return (t || "").replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function mark(t, q) {
@@ -33,10 +30,9 @@
     return esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + q.length)) + "</mark>" + esc(t.slice(i + q.length));
   }
 
-  /* 返回 { list: 排序后的结果（词条在前、原文在后）, nTerms: 词条命中数, nTexts: 原文命中总数 } */
-  function search(q) {
-    var out = [], ql = q.toLowerCase(), nTerms = 0, nTexts = 0;
-    /* 1. 词条：名称 完全 > 前缀 > 包含 > 别名 */
+  /* 第一段：只查词条索引（s-names，24KB），一到就能画、能跳 */
+  function termsFor(q) {
+    var out = [], ql = q.toLowerCase();
     (idx.names || []).forEach(function (e) {
       var nm = e[1], al = e[2] || "", l = nm.toLowerCase(), la = al.toLowerCase();
       if (l === ql) out.push({ s: 0, n: nm, u: e[0], sub: "完全匹配 · " + e[3], p: "", t: nm });
@@ -44,14 +40,18 @@
       else if (l.indexOf(ql) > 0) out.push({ s: 2, n: nm, u: e[0], sub: "名字包含 · " + e[3], p: "", t: nm });
       else if (la.indexOf(ql) >= 0) out.push({ s: 2, n: nm, u: e[0], sub: "别名命中 · " + e[3], p: "", t: al });
     });
-    nTerms = out.length;
-    /* 2. 原文：全量计数，只把前若干条塞进列表 */
+    return out;
+  }
+
+  /* 第二段：正文索引（四本，合计约 1.9MB），到一份画一份 */
+  function textsFor(q) {
+    var out = [], ql = q.toLowerCase(), total = 0;
     BOOKS.forEach(function (b) {
       var arr = idx[b[0]] || [];
       for (var i = 0; i < arr.length; i++) {
         var t = arr[i][1], j = t.toLowerCase().indexOf(ql);
         if (j < 0) continue;
-        nTexts++;
+        total++;
         if (out.length >= 200) continue;
         out.push({ s: 3, n: "", u: "原文/" + b[0] + "/p" + arr[i][0] + ".html#r" + arr[i][2],
                    sub: "在《" + b[1] + "》p" + arr[i][0] + " 提到",
@@ -59,8 +59,12 @@
                    t: t.slice(Math.max(0, j - 10), j + q.length + 10) });
       }
     });
-    out.sort(function (a, b) { return a.s - b.s; });
-    return { list: out.slice(0, 30), nTerms: nTerms, nTexts: nTexts };
+    return { rows: out, total: total };
+  }
+  function missing() {
+    var n = 0;
+    BOOKS.forEach(function (b) { if (!idx[b[0]]) n++; });
+    return n;
   }
 
   function place() {
@@ -74,6 +78,9 @@
 
   var GRP = "padding:7px 14px;font-size:12px;font-weight:600;color:var(--dim);background:var(--bg2);" +
             "border-bottom:1px solid var(--line);letter-spacing:.02em";
+  var FOLD = "padding:11px 14px;font-size:13px;color:var(--acc);cursor:pointer;border-bottom:1px solid var(--line2)";
+
+  function hdr(t) { return '<div style="' + GRP + '">' + t + "</div>"; }
 
   function rowHTML(r, i, q, cls) {
     var body;
@@ -85,64 +92,90 @@
     return '<div class="r' + (cls || "") + '" data-i="' + i + '"><span class="pg">' + esc(r.p) + '</span>' + body + "</div>";
   }
 
-  function collect() {
-    nav = []; sel = 0;
+  function syncNav(keep) {
+    var prev = keep ? nav[sel] : undefined;
+    nav = [];
     var rows = panel.querySelectorAll(".r");
     for (var i = 0; i < rows.length; i++) if (rows[i].offsetParent !== null) nav.push(+rows[i].getAttribute("data-i"));
-    paint();
-  }
-  function paint() {
-    var rows = panel.querySelectorAll(".r");
-    for (var i = 0; i < rows.length; i++) rows[i].classList.toggle("sel", +rows[i].getAttribute("data-i") === nav[sel]);
+    if (!nav.length) { sel = 0; return; }
+    var pos = (prev === undefined) ? 0 : nav.indexOf(prev);
+    sel = pos < 0 ? 0 : pos;
+    for (var j = 0; j < rows.length; j++) rows[j].classList.toggle("sel", +rows[j].getAttribute("data-i") === nav[sel]);
   }
 
-  function render(q) {
-    if (!q) { panel.className = "panel" + (heroMode ? " hero" : ""); items = []; nav = []; return; }
-    place();
-    var res = search(q);
-    items = res.list; nav = []; sel = 0; nText = res.nTexts;
-    var terms = [], texts = [];
+  function build() {
+    var q = qCur, terms = [], texts = [];
     items.forEach(function (r) { (r.s < 3 ? terms : texts).push(r); });
-    /* 只有一个词条完全匹配：直接落到词条页，不显示列表 */
-    if (res.nTerms === 1 && terms.length === 1 && terms[0].s === 0) { location.href = R + terms[0].u; return; }
-    if (!items.length) {
-      panel.innerHTML = '<div class="none">没有命中</div>';
-      panel.className = "panel" + (heroMode ? " hero" : "") + " on";
-      return;
-    }
     var html = "";
     if (terms.length) {
-      html += '<div style="' + GRP + '">词条 · ' + terms.length + "</div>";
+      html += hdr("词条 · " + terms.length);
       terms.forEach(function (r) { html += rowHTML(r, items.indexOf(r), q); });
-    }
-    if (texts.length) {
-      if (terms.length) {
-        html += '<div class="fold" id="kbq-fold" style="padding:11px 14px;font-size:13px;color:var(--acc);' +
-                'cursor:pointer;border-bottom:1px solid var(--line2)">在原文里还有 ' + res.nTexts +
-                ' 处提到<span style="float:right;color:var(--dim)">展开</span></div>' +
-                '<div id="kbq-th" style="display:none"><div style="' + GRP + '">原文</div>' +
-                texts.map(function (r) { return rowHTML(r, items.indexOf(r), q); }).join("") + "</div>";
-      } else {
-        html += '<div style="' + GRP + '">原文 · 共 ' + res.nTexts + " 处</div>";
-        texts.forEach(function (r) { html += rowHTML(r, items.indexOf(r), q); });
+      /* 原文那一段：载入中就把 N 标成已知条数，不挡住上面的词条 */
+      html += '<div class="fold" id="kbq-fold" style="' + FOLD + '">' +
+              (nText ? "在原文里还有 " + nText + " 处提到" : "正在载入原文") +
+              (pending ? '<span style="float:right;color:var(--dim)">载入中</span>'
+                       : '<span style="float:right;color:var(--dim)">' + (foldOpen ? "收起" : "展开") + "</span>") +
+              "</div>";
+      if (foldOpen) {
+        html += '<div id="kbq-th">' + hdr("原文") +
+                (texts.length ? texts.map(function (r) { return rowHTML(r, items.indexOf(r), q); }).join("")
+                              : '<div class="none">原文还在载入…</div>') + "</div>";
       }
+    } else if (texts.length) {
+      html += hdr("原文 · 共 " + nText + " 处");
+      texts.forEach(function (r) { html += rowHTML(r, items.indexOf(r), q); });
+    } else if (pending) {
+      html += '<div class="none">词条里没有，原文还在载入…</div>';
+    } else {
+      html += '<div class="none">没有命中</div>';
     }
     panel.innerHTML = html;
     panel.className = "panel" + (heroMode ? " hero" : "") + " on";
-    collect();
+  }
+
+  /* 用当前已加载的索引拼一次；正文索引进一份就调一次，不打断已显示的列表 */
+  function fillTexts(my, q, keep) {
+    if (my !== seq) return;
+    var terms = termsFor(q), t = textsFor(q);
+    nText = t.total;
+    pending = missing();
+    items = terms.concat(t.rows).slice(0, 30);
+    build();
+    syncNav(!!keep);
+  }
+
+  function render(q) {
+    if (!q) { panel.className = "panel" + (heroMode ? " hero" : ""); items = []; nav = []; qCur = ""; return; }
+    place();
+    var my = ++seq;
+    qCur = q; foldOpen = false; sel = 0;
+
+    /* 词条索引还没到：先挂着，到了再重来一遍（此时还没有任何正文请求） */
+    if (!idx.names) {
+      items = []; nav = []; nText = 0; pending = missing();
+      panel.innerHTML = '<div class="none">正在载入词条…</div>';
+      panel.className = "panel" + (heroMode ? " hero" : "") + " on";
+      load("names", function () { if (my === seq) render(q); });
+      return;
+    }
+
+    var terms = termsFor(q);
+    /* 唯一完全匹配：不等正文索引，立刻跳 */
+    if (terms.length === 1 && terms[0].s === 0) { location.href = R + terms[0].u; return; }
+    items = terms.slice(0, 30);
+    fillTexts(my, q, false);
+    if (pending) {
+      BOOKS.forEach(function (b) {
+        if (idx[b[0]]) return;
+        load(b[0], function () { fillTexts(my, q, true); });
+      });
+    }
   }
 
   function toggleFold() {
-    var box = document.getElementById("kbq-th");
-    var fold = document.getElementById("kbq-fold");
-    if (!box) return;
-    var open = box.style.display !== "none";
-    box.style.display = open ? "none" : "block";
-    if (fold) {
-      var sp = fold.querySelector("span");
-      if (sp) sp.textContent = open ? "展开" : "收起";
-    }
-    collect();
+    foldOpen = !foldOpen;
+    build();
+    syncNav(true);
   }
 
   function go(i) {
@@ -182,7 +215,7 @@
       if (composing) return;   /* 拼音还在拼写时先别拿字母去搜 */
       clearTimeout(timer);
       var q = input.value.trim();
-      timer = setTimeout(function () { all(function () { render(q); }); }, 400);
+      timer = setTimeout(function () { render(q); }, 400);
     });
     input.addEventListener("focus", function () { if (input.value.trim()) render(input.value.trim()); });
     input.addEventListener("keydown", function (ev) {
@@ -191,7 +224,8 @@
         if (nav.length < 2) return;
         ev.preventDefault();
         sel = (sel + (ev.key === "ArrowDown" ? 1 : nav.length - 1)) % nav.length;
-        paint();
+        var rows = panel.querySelectorAll(".r");
+        for (var i = 0; i < rows.length; i++) rows[i].classList.toggle("sel", +rows[i].getAttribute("data-i") === nav[sel]);
         var el = panel.querySelector('[data-i="' + nav[sel] + '"]');
         if (el) el.scrollIntoView({ block: "nearest" });
       } else if (ev.key === "Enter") {
