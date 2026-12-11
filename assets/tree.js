@@ -62,7 +62,7 @@ function loadTL(cb){
   tlLoading=true;
   pane.innerHTML='<div class="tl-empty">正在载入时间轴…</div>';
   var s=document.createElement('script');
-  s.src=_base+'assets/timeline.js?v=1';
+  s.src=_base+'assets/timeline.js?v=2';
   s.onload=function(){ tlLoading=false; cb(); };
   s.onerror=function(){ tlLoading=false; pane.innerHTML='<div class="tl-empty">时间轴载入失败，请刷新重试</div>'; };
   document.head.appendChild(s);
@@ -83,11 +83,6 @@ function renderTL(){
   h+='<div class="tl-bar"><span class="tl-bname">'+esc(bk.name)+' · '+bk.eras.length+' 阶段</span>' +
      '<button type="button" class="tl-allbtn" data-all="1">'+(tlAllOpen?'全部收起':'全部展开')+'</button></div>';
   h+='<input class="tl-filter" type="search" placeholder="筛选本册关键词…" value="'+esc(tlQuery)+'" autocomplete="off">';
-  h+='<div class="tl-kinds">';
-  KINDS.forEach(function(k){
-    h+='<button type="button" data-k="'+k[0]+'"'+(tlKind===k[0]?' class="on"':'')+'>'+k[1]+'</button>';
-  });
-  h+='</div>';
 
   var listHtml='', matchedEras=0;
   bk.eras.forEach(function(era, idx){
