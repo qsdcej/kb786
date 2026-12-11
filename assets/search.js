@@ -1,5 +1,5 @@
 (function () {
-  var BOOKS = [["art","艺术概论"],["lit","中国文学史"],["civ","世界文明史"],["media","媒介与社会"]];
+  var BOOKS = [["art","艺术概论"],["lit","中国文学史"],["civ","世界文明史"],["media","媒介与社会"],["mod","文学史·现代文学"]];
   var R = (window.KB_ROOT === undefined || window.KB_ROOT === null) ? "../" : window.KB_ROOT;
   var idx = window.KBIDX = window.KBIDX || {};
   var loading = {}, queue = [];
@@ -11,7 +11,7 @@
     if (loading[tag]) { if (cb) queue.push(cb); return; }
     loading[tag] = 1;
     var sc = document.createElement("script");
-    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=4" : "?v=5");
+    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=5" : "?v=6");
     sc.onload = sc.onerror = function () {
       loading[tag] = 0;
       if (!idx[tag]) idx[tag] = [];   /* 加载失败也标记为空表，避免每次搜索都卡在队列里 */
@@ -46,10 +46,11 @@
       else if (k > 0) out.push({ s: 2, n: nm, u: e[0], sub: "名字包含 · " + e[3], p: "", t: nm });
       else if (la.indexOf(ql) >= 0) out.push({ s: 2, n: nm, u: e[0], sub: "别名命中 · " + e[3], p: "", t: al });
     });
+    out.sort(function (a, b) { return a.s - b.s; });
     return out;
   }
 
-  /* 第二段：正文索引（四本，合计约 1.9MB），到一份画一份 */
+  /* 第二段：正文索引（五本），到一份画一份 */
   function textsFor(q) {
     var out = [], ql = q.toLowerCase(), total = 0;
     BOOKS.forEach(function (b) {
@@ -82,6 +83,10 @@
     panel.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 24) + "px";
   }
 
+  function hidePanel() {
+    panel.className = "panel" + (heroMode ? " hero" : "");
+  }
+
   var GRP = "padding:7px 14px;font-size:12px;font-weight:600;color:var(--dim);background:var(--bg2);" +
             "border-bottom:1px solid var(--line);letter-spacing:.02em";
   var FOLD = "padding:11px 14px;font-size:13px;color:var(--acc);cursor:pointer;border-bottom:1px solid var(--line2)";
@@ -95,7 +100,8 @@
       body = "<b>" + mark(r.n, q) + "</b><div class=\"sub\">" + esc(r.sub) + extra + "</div>";
     }
     else body = "<b>" + mark(r.t, q) + "</b><div class=\"sub\">" + esc(r.sub) + "</div>";
-    return '<div class="r' + (cls || "") + '" data-i="' + i + '"><span class="pg">' + esc(r.p) + '</span>' + body + "</div>";
+    var badge = r.p ? '<span class="pg">' + esc(r.p) + '</span>' : "";
+    return '<div class="r' + (cls || "") + '" data-i="' + i + '">' + badge + body + "</div>";
   }
 
   function syncNav(keep) {
@@ -122,17 +128,21 @@
     if (terms.length) {
       html += hdr("词条 · " + (nTerm > terms.length ? nTerm + "（前 " + terms.length + "）" : terms.length));
       terms.forEach(function (r) { html += rowHTML(r, items.indexOf(r), q); });
-      /* 原文那一段：载入中就把 N 标成已知条数，不挡住上面的词条 */
-      html += '<div class="fold" id="kbq-fold" style="' + FOLD + '">' +
-              (nText ? "在原文里还有 " + nText + " 处提到" : "正在载入原文") +
-              (pending ? '<span style="float:right;color:var(--dim)">载入中</span>'
-                       : '<span style="float:right;color:var(--dim)">' + (foldOpen ? "收起" : "展开") + "</span>") +
-              "</div>";
-      if (foldOpen) {
-        html += '<div id="kbq-th">' + hdr("原文") +
-                (texts.length ? texts.map(function (r) { return rowHTML(r, items.indexOf(r), q); }).join("")
-                              : (pending ? '<div class="none">原文还在载入…</div>'
-                                         : '<div class="none">词条已占满 30 条，原文从略；输入更具体的关键词再看原文</div>')) + "</div>";
+      /* 原文那一段：有命中或仍在载入时才显示折叠条 */
+      if (nText || pending) {
+        html += '<div class="fold" id="kbq-fold" style="' + FOLD + '">' +
+                (nText ? "在原文里还有 " + nText + " 处提到" : "正在载入原文") +
+                (pending ? '<span style="float:right;color:var(--dim)">载入中</span>'
+                         : '<span style="float:right;color:var(--dim)">' + (foldOpen ? "收起" : "展开") + "</span>") +
+                "</div>";
+        if (foldOpen) {
+          html += '<div id="kbq-th">' + hdr("原文") +
+                  (texts.length ? texts.map(function (r) { return rowHTML(r, items.indexOf(r), q); }).join("")
+                                : (pending ? '<div class="none">原文还在载入…</div>'
+                                           : (terms.length >= 30
+                                               ? '<div class="none">词条已占满 30 条，原文从略；输入更具体的关键词再看原文</div>'
+                                               : '<div class="none">原文中没有额外匹配</div>'))) + "</div>";
+        }
       }
     } else if (texts.length) {
       html += hdr("原文 · 共 " + nText + " 处");
@@ -159,7 +169,7 @@
   }
 
   function render(q) {
-    if (!q) { panel.className = "panel" + (heroMode ? " hero" : ""); items = []; nav = []; qCur = ""; hintOn = false; return; }
+    if (!q) { hidePanel(); items = []; nav = []; qCur = ""; hintOn = false; return; }
     place();
     var my = ++seq;
     qCur = q; foldOpen = false; hintOn = false; sel = 0;
@@ -172,10 +182,7 @@
       return;
     }
 
-    var terms = termsFor(q), exact = [];
-    terms.forEach(function (r) { if (r.s === 0) exact.push(r); });
-    /* 只有一条「完全匹配」就立刻跳（其余只是前缀/包含的命中不影响）；有两条以上同名的不跳，列出来让用户挑 */
-    if (exact.length === 1) { location.href = R + exact[0].u; return; }
+    var terms = termsFor(q);
     items = terms.slice(0, 30);
     fillTexts(my, q, false);
     if (pending) {
@@ -208,6 +215,13 @@
       heroMode = true;
       input = hero;
       window.addEventListener("resize", place);
+      window.addEventListener("scroll", function () { if (panel.classList.contains("on")) place(); }, { passive: true });
+      if (side) {
+        box = document.createElement("div");
+        box.className = "sbox hero-sideclose";
+        box.innerHTML = '<span class="meta">章节目录</span><button class="sideclose" type="button" aria-label="收起目录">&#10005;</button>';
+        side.insertBefore(box, side.firstChild);
+      }
     } else {
       if (!side) return;
       box = document.createElement("div");
@@ -218,18 +232,21 @@
       input = box.querySelector("input");
     }
     var composing = false;
+    var timer = null;
+    function schedule(delay) {
+      clearTimeout(timer);
+      var q = input.value.trim();
+      timer = setTimeout(function () { render(q); }, delay);
+    }
     input.addEventListener("compositionstart", function () { composing = true; });
-    input.addEventListener("compositionend", function () { composing = false; });
+    input.addEventListener("compositionend", function () { composing = false; schedule(200); });
     var closeBtn = box ? box.querySelector(".sideclose") : null;
     if (closeBtn) closeBtn.addEventListener("click", function () {
       document.body.classList.remove("navopen");
     });
-    var timer = null;
     input.addEventListener("input", function () {
       if (composing) return;   /* 拼音还在拼写时先别拿字母去搜 */
-      clearTimeout(timer);
-      var q = input.value.trim();
-      timer = setTimeout(function () { render(q); }, 400);
+      schedule(350);
     });
     input.addEventListener("focus", function () { if (input.value.trim()) render(input.value.trim()); });
     input.addEventListener("keydown", function (ev) {
@@ -254,15 +271,25 @@
         ev.preventDefault();
         go(nav.length ? nav[sel] : 0);
       }
-      else if (ev.key === "Escape") { input.value = ""; panel.className = "panel" + (heroMode ? " hero" : ""); items = []; nav = []; input.blur(); }
+      else if (ev.key === "Escape") { input.value = ""; hidePanel(); items = []; nav = []; input.blur(); }
     });
     panel.addEventListener("click", function (ev) {
       if (ev.target.closest(".fold")) { toggleFold(); return; }
       var r = ev.target.closest(".r"); if (r) go(+r.getAttribute("data-i"));
     });
+    document.addEventListener("click", function (ev) {
+      if (!panel.classList.contains("on")) return;
+      if (panel.contains(ev.target) || ev.target === input) return;
+      hidePanel();
+    });
     document.addEventListener("keydown", function (ev) {
-      if ((ev.metaKey || ev.ctrlKey) && (ev.key === "k" || ev.key === "K")) { ev.preventDefault(); input.focus(); input.select(); }
-      if (ev.key === "Escape") { panel.className = "panel" + (heroMode ? " hero" : ""); }
+      if ((ev.metaKey || ev.ctrlKey) && (ev.key === "k" || ev.key === "K")) {
+        ev.preventDefault();
+        if (!heroMode && window.innerWidth < 900) document.body.classList.add("navopen");
+        input.focus();
+        input.select();
+      }
+      if (ev.key === "Escape") { hidePanel(); }
     });
     /* 深链接：#p85 / #r123 */
     var h = location.hash.slice(1);
