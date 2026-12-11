@@ -11,7 +11,7 @@
     if (loading[tag]) { if (cb) queue.push(cb); return; }
     loading[tag] = 1;
     var sc = document.createElement("script");
-    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=3" : "?v=5");
+    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=4" : "?v=5");
     sc.onload = sc.onerror = function () {
       loading[tag] = 0;
       if (!idx[tag]) idx[tag] = [];   /* 加载失败也标记为空表，避免每次搜索都卡在队列里 */
@@ -168,7 +168,7 @@
     if (!idx.names) {
       items = []; nav = []; nText = 0; pending = missing();
       build();
-      load("names", function () { if (my === seq) render(q); });
+      load("names", function () { if (qCur) render(qCur); });   /* 用当前词重来一遍，中途换词也算数 */
       return;
     }
 
@@ -181,7 +181,7 @@
     if (pending) {
       BOOKS.forEach(function (b) {
         if (idx[b[0]]) return;
-        load(b[0], function () { fillTexts(my, q, true); });
+        load(b[0], function () { if (qCur) fillTexts(seq, qCur, true); });   /* 到一份就按当前词重画一份 */
       });
     }
   }
