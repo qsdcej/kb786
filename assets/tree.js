@@ -49,10 +49,10 @@ if(!tlBook && curRel){
   if(/^sec\/art/.test(curRel)) tlBook='art';
   else if(/^sec\/civ/.test(curRel)) tlBook='civ';
   else if(/^sec\/media/.test(curRel)) tlBook='media';
-  else if(/^sec\/mod/.test(curRel)) tlBook='mod';
+  else if(/^sec\/mod/.test(curRel)) tlBook='lit';
   else if(/^sec\/lit/.test(curRel)) tlBook='lit';
 }
-if(!tlBook) tlBook='lit';
+if(!tlBook || tlBook==='mod') tlBook='lit';
 
 var KINDS=[['all','全部'],['e','事件·时代'],['c','概念'],['p','人物'],['w','作品'],['s','要点']];
 
@@ -62,7 +62,7 @@ function loadTL(cb){
   tlLoading=true;
   pane.innerHTML='<div class="tl-empty">正在载入时间轴…</div>';
   var s=document.createElement('script');
-  s.src=_base+'assets/timeline.js?v=2';
+  s.src=_base+'assets/timeline.js?v=3';
   s.onload=function(){ tlLoading=false; cb(); };
   s.onerror=function(){ tlLoading=false; pane.innerHTML='<div class="tl-empty">时间轴载入失败，请刷新重试</div>'; };
   document.head.appendChild(s);

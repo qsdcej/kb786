@@ -11,7 +11,7 @@
     if (loading[tag]) { if (cb) queue.push(cb); return; }
     loading[tag] = 1;
     var sc = document.createElement("script");
-    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=5" : "?v=6");
+    sc.src = R + "assets/s-" + tag + ".js" + (tag === "names" ? "?v=6" : "?v=6");
     sc.onload = sc.onerror = function () {
       loading[tag] = 0;
       if (!idx[tag]) idx[tag] = [];   /* 加载失败也标记为空表，避免每次搜索都卡在队列里 */
