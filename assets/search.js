@@ -4,7 +4,7 @@
   var idx = window.KBIDX = window.KBIDX || {};
   var loading = {}, queue = [];
   var panel, input, sel = 0, items = [], nav = [], heroMode = false;
-  var qCur = "", foldOpen = false, seq = 0, nText = 0, pending = 0;
+  var qCur = "", foldOpen = false, seq = 0, nText = 0, pending = 0, hintOn = false;
 
   function load(tag, cb) {
     if (idx[tag]) { if (cb) cb(); return; }
@@ -104,6 +104,12 @@
   }
 
   function build() {
+    if (!idx.names) {
+      panel.innerHTML = hintOn ? '<div class="none" style="color:var(--acc)">词条还在载入，稍等一下再按回车</div>'
+                               : '<div class="none">正在载入词条…</div>';
+      panel.className = "panel" + (heroMode ? " hero" : "") + " on";
+      return;
+    }
     var q = qCur, terms = [], texts = [];
     items.forEach(function (r) { (r.s < 3 ? terms : texts).push(r); });
     var html = "";
@@ -125,7 +131,8 @@
       html += hdr("原文 · 共 " + nText + " 处");
       texts.forEach(function (r) { html += rowHTML(r, items.indexOf(r), q); });
     } else if (pending) {
-      html += '<div class="none">词条里没有，原文还在载入…</div>';
+      html += hintOn ? '<div class="none" style="color:var(--acc)">原文还在载入，稍等一下再按回车</div>'
+                     : '<div class="none">词条里没有，原文还在载入…</div>';
     } else {
       html += '<div class="none">没有命中</div>';
     }
@@ -145,16 +152,15 @@
   }
 
   function render(q) {
-    if (!q) { panel.className = "panel" + (heroMode ? " hero" : ""); items = []; nav = []; qCur = ""; return; }
+    if (!q) { panel.className = "panel" + (heroMode ? " hero" : ""); items = []; nav = []; qCur = ""; hintOn = false; return; }
     place();
     var my = ++seq;
-    qCur = q; foldOpen = false; sel = 0;
+    qCur = q; foldOpen = false; hintOn = false; sel = 0;
 
     /* 词条索引还没到：先挂着，到了再重来一遍（此时还没有任何正文请求） */
     if (!idx.names) {
       items = []; nav = []; nText = 0; pending = missing();
-      panel.innerHTML = '<div class="none">正在载入词条…</div>';
-      panel.className = "panel" + (heroMode ? " hero" : "") + " on";
+      build();
       load("names", function () { if (my === seq) render(q); });
       return;
     }
@@ -219,7 +225,14 @@
     });
     input.addEventListener("focus", function () { if (input.value.trim()) render(input.value.trim()); });
     input.addEventListener("keydown", function (ev) {
-      if (!items.length) return;
+      if (!items.length) {
+        /* 没有可跳的结果；正文还在载入时用一行提示代替静默，焦点留在输入框 */
+        if (ev.key === "Enter" && pending) {
+          ev.preventDefault();
+          if (!hintOn) { hintOn = true; build(); syncNav(false); }
+        }
+        return;
+      }
       if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
         if (nav.length < 2) return;
         ev.preventDefault();
